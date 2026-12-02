@@ -1,10 +1,8 @@
 import re
 from datetime import date, datetime
-from sqlalchemy import create_engine, text
-from app.config import ADMIN_DB_URL, CHATBOT_DB_URL
-
-admin_engine = create_engine(ADMIN_DB_URL, pool_pre_ping=True)
-chatbot_engine = create_engine(CHATBOT_DB_URL, pool_pre_ping=True)
+import psycopg
+from psycopg.rows import dict_row
+from app.config import ADMIN_DB_DSN, CHATBOT_DB_DSN
 
 _FORBIDDEN_SQL = re.compile(
     r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|GRANT|REVOKE|CREATE|SET|COPY|EXECUTE|CALL)\b",
@@ -28,13 +26,10 @@ def validate_select_sql(sql: str) -> str:
 
 
 def _serialize_row(row: dict) -> dict:
-    out = {}
-    for k, v in row.items():
-        if isinstance(v, (date, datetime)):
-            out[k] = v.isoformat()
-        else:
-            out[k] = v
-    return out
+    return {
+        k: v.isoformat() if isinstance(v, (date, datetime)) else v
+        for k, v in row.items()
+    }
 
 
 def execute_readonly_query(employee_id: str, sql: str, params: dict | None = None) -> list[dict]:
@@ -44,24 +39,24 @@ def execute_readonly_query(employee_id: str, sql: str, params: dict | None = Non
 
     clean_sql = validate_select_sql(sql)
 
-    with chatbot_engine.connect() as conn:
-        with conn.begin():
-            conn.execute(text("SET TRANSACTION READ ONLY"))
+    with psycopg.connect(CHATBOT_DB_DSN, row_factory=dict_row) as conn:
+        with conn.transaction():
+            conn.execute("SET TRANSACTION READ ONLY")
             conn.execute(
-                text("SELECT set_config('app.current_employee_id', :emp_id, true)"),
-                {"emp_id": employee_id},
+                "SELECT set_config('app.current_employee_id', %s, true)",
+                (employee_id,),
             )
-            result = conn.execute(text(clean_sql), params or {})
-            return [_serialize_row(dict(r)) for r in result.mappings().all()]
+            cur = conn.execute(clean_sql, params) if params is not None else conn.execute(clean_sql)
+            return [_serialize_row(r) for r in cur.fetchall()]
 
 
 def fetch_employees() -> list[dict]:
-    """Fetch all employees for the UI user-switcher and developer table."""
-    with admin_engine.connect() as conn:
+    """Fetch all employees for the UI user-switcher and authorization checks."""
+    with psycopg.connect(ADMIN_DB_DSN, row_factory=dict_row) as conn:
         rows = conn.execute(
-            text("SELECT employee_id, name, department, email FROM employees ORDER BY employee_id")
-        ).mappings().all()
-        return [dict(r) for r in rows]
+            "SELECT employee_id, name, department, email FROM employees ORDER BY employee_id"
+        ).fetchall()
+        return list(rows)
 
 
 def fetch_attendance(
@@ -74,13 +69,13 @@ def fetch_attendance(
     params: dict = {}
 
     if employee_id:
-        clauses.append("a.employee_id = :employee_id")
+        clauses.append("a.employee_id = %(employee_id)s")
         params["employee_id"] = employee_id
     if month:
-        clauses.append("TO_CHAR(a.attendance_date, 'YYYY-MM') = :month")
+        clauses.append("TO_CHAR(a.attendance_date, 'YYYY-MM') = %(month)s")
         params["month"] = month
     if status:
-        clauses.append("a.status = :status")
+        clauses.append("a.status = %(status)s")
         params["status"] = status
 
     sql = f"""
@@ -90,7 +85,7 @@ def fetch_attendance(
         WHERE {' AND '.join(clauses)}
         ORDER BY a.attendance_date DESC, a.employee_id ASC
     """
-    with admin_engine.connect() as conn:
-        rows = conn.execute(text(sql), params).mappings().all()
-        return [_serialize_row(dict(r)) for r in rows]
+    with psycopg.connect(ADMIN_DB_DSN, row_factory=dict_row) as conn:
+        rows = conn.execute(sql, params).fetchall()
+        return [_serialize_row(r) for r in rows]
 

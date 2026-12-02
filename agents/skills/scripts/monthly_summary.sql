@@ -7,5 +7,5 @@ SELECT
     MIN(attendance_date)                          AS range_start,
     MAX(attendance_date)                          AS range_end
 FROM attendance
-WHERE attendance_date BETWEEN :month_start AND :month_end;
+WHERE attendance_date BETWEEN %(month_start)s AND %(month_end)s;
 

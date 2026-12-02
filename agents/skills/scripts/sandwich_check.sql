@@ -1,7 +1,7 @@
 WITH month_rows AS (
     SELECT attendance_date, status
     FROM attendance
-    WHERE attendance_date BETWEEN :month_start AND :month_end
+    WHERE attendance_date BETWEEN %(month_start)s AND %(month_end)s
 )
 SELECT
     m.attendance_date AS sandwich_date,

@@ -1,5 +1,6 @@
 .env
 steps.md
+trace.md
 __pycache__/
 *.pyc
 .venv/

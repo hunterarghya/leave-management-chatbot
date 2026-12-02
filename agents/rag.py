@@ -1,7 +1,7 @@
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_postgres import PGVector
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from app.config import ADMIN_DB_URL, GEMINI_EMBEDDING_MODEL, GOOGLE_API_KEY, POLICY_PATH
+from app.config import GEMINI_EMBEDDING_MODEL, GOOGLE_API_KEY, PGVECTOR_DB_URL, POLICY_PATH
 
 _COLLECTION_NAME = "leave_policy"
 _vector_store: PGVector | None = None
@@ -22,13 +22,12 @@ def _get_vector_store() -> PGVector:
     store = PGVector(
         embeddings=embeddings,
         collection_name=_COLLECTION_NAME,
-        connection=ADMIN_DB_URL,
+        connection=PGVECTOR_DB_URL,
         use_jsonb=True,
     )
 
-    # Index the leave policy markdown once if the collection is empty
-    existing = store.similarity_search("leave policy", k=1)
-    if not existing:
+    # Index leave_policy.md once if the pgvector collection is empty
+    if not store.similarity_search("leave policy", k=1):
         policy_text = POLICY_PATH.read_text(encoding="utf-8")
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=500,
@@ -47,7 +46,6 @@ def _get_vector_store() -> PGVector:
 
 def retrieve_policy(query: str, k: int = 4) -> list[str]:
     """Retrieve the top-k relevant chunks from the embedded leave policy."""
-    store = _get_vector_store()
-    docs = store.similarity_search(query, k=k)
+    docs = _get_vector_store().similarity_search(query, k=k)
     return [doc.page_content for doc in docs]
 

@@ -24,8 +24,8 @@ services:
       - path: .env
         required: false
     environment:
-      ADMIN_DB_URL: ${ADMIN_DB_URL:-postgresql+psycopg://postgres:postgres@db:5432/leave_db}
-      CHATBOT_DB_URL: ${CHATBOT_DB_URL:-postgresql+psycopg://chatbot_reader:chatbot_readonly_pass@db:5432/leave_db}
+      ADMIN_DB_URL: ${ADMIN_DB_URL:-postgresql://postgres:postgres@db:5432/leave_db}
+      CHATBOT_DB_URL: ${CHATBOT_DB_URL:-postgresql://chatbot_reader:chatbot_readonly_pass@db:5432/leave_db}
       GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-2.5-flash}
       GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-models/gemini-embedding-001}
     depends_on:
