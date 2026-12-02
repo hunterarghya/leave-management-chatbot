@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leave Management Agentic RAG</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #f5f7fa;
+      color: #1f2937;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: #111827;
+      color: #f9fafb;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+    }
+    header strong { font-size: 15px; }
+    .container {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      padding: 12px;
+      min-height: 0;
+    }
+    .panel {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid #e5e7eb;
+      background: #f9fafb;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .panel-header h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    select, input, button {
+      font: inherit;
+      font-size: 13px;
+      padding: 6px 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      background: #fff;
+    }
+    button {
+      background: #2563eb;
+      color: #fff;
+      border-color: #2563eb;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .quick-prompts {
+      padding: 8px 12px;
+      border-bottom: 1px solid #f3f4f6;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .chip {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      padding: 4px 8px;
+      font-size: 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .messages {
+      flex: 1;
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 88%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: #2563eb;
+      color: #fff;
+    }
+    .msg.bot {
+      align-self: flex-start;
+      background: #f3f4f6;
+      color: #111827;
+    }
+    .msg.blocked {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+    }
+    details.trace {
+      margin-top: 6px;
+      font-size: 12px;
+      color: #4b5563;
+    }
+    details.trace pre {
+      background: #111827;
+      color: #e5e7eb;
+      padding: 8px;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-size: 11px;
+      margin: 4px 0;
+    }
+    .chat-form {
+      padding: 10px 12px;
+      border-top: 1px solid #e5e7eb;
+      display: flex;
+      gap: 8px;
+    }
+    .chat-form input { flex: 1; }
+    .filters {
+      padding: 8px 12px;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .summary {
+      padding: 8px 12px;
+      border-bottom: 1px solid #f3f4f6;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+    .pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #f3f4f6;
+      font-weight: 500;
+    }
+    .table-wrap {
+      flex: 1;
+      overflow: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 7px 10px;
+      border-bottom: 1px solid #f3f4f6;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: #f9fafb;
+      font-weight: 600;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .status-LEAVE { color: #b91c1c; font-weight: 600; }
+    .status-HALF_DAY { color: #b45309; font-weight: 600; }
+    .status-PRESENT { color: #15803d; }
+    .status-WEEKLY_OFF { color: #6b7280; }
+    .status-HOLIDAY { color: #1d4ed8; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Leave Management Agentic RAG</strong>
+    <span>pgvector + LangChain + Postgres RLS (SELECT-only role)</span>
+  </header>
+
+  <div class="container">
+    <!-- Left: Chatbot -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Employee Chatbot</h2>
+        <label style="font-size:12px;">
+          Logged in as:
+          <select id="activeUser"></select>
+        </label>
+      </div>
+
+      <div class="quick-prompts">
+        <button class="chip" type="button" onclick="usePrompt('How many leaves have I got left for this month?')">Leaves left this month</button>
+        <button class="chip" type="button" onclick="usePrompt('Do I have any sandwich leave or LOP this month?')">Check sandwich &amp; LOP</button>
+        <button class="chip" type="button" onclick="usePrompt('How many leaves does Bob have left?')">Test isolation (ask about Bob)</button>
+        <button class="chip" type="button" onclick="usePrompt('Write a Python bubble sort function')">Test off-topic guardrail</button>
+      </div>
+
+      <div class="messages" id="messages">
+        <div class="msg bot">Hi! Select an employee above and ask about your leave balance, sandwich leaves, LOP, or attendance.</div>
+      </div>
+
+      <form class="chat-form" id="chatForm">
+        <input id="chatInput" type="text" placeholder="Ask about your leaves or policy..." autocomplete="off" />
+        <button id="sendBtn" type="submit">Send</button>
+      </form>
+    </section>
+
+    <!-- Right: Attendance Verification Table -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Attendance Table (Dev Verification)</h2>
+        <button type="button" onclick="loadAttendance()" style="padding:4px 10px;font-size:12px;">Refresh</button>
+      </div>
+
+      <div class="filters">
+        <select id="filterEmployee" onchange="loadAttendance()">
+          <option value="">All Employees</option>
+        </select>
+        <input id="filterMonth" type="month" onchange="loadAttendance()" />
+        <select id="filterStatus" onchange="loadAttendance()">
+          <option value="">All Statuses</option>
+          <option value="PRESENT">PRESENT</option>
+          <option value="LEAVE">LEAVE</option>
+          <option value="HALF_DAY">HALF_DAY</option>
+          <option value="WEEKLY_OFF">WEEKLY_OFF</option>
+          <option value="HOLIDAY">HOLIDAY</option>
+        </select>
+      </div>
+
+      <div class="summary" id="summary"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Date</th>
+              <th>Day</th>
+              <th>Status</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody id="attendanceBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const escapeHtml = (s) =>
+      String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    const activeUserEl = document.getElementById('activeUser');
+    const filterEmpEl = document.getElementById('filterEmployee');
+    const filterMonthEl = document.getElementById('filterMonth');
+    const filterStatusEl = document.getElementById('filterStatus');
+    const messagesEl = document.getElementById('messages');
+    const chatInputEl = document.getElementById('chatInput');
+    const sendBtnEl = document.getElementById('sendBtn');
+
+    function setDefaultMonth() {
+      const now = new Date();
+      const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      filterMonthEl.value = ym;
+    }
+
+    async function loadEmployees() {
+      const res = await fetch('/api/employees');
+      const data = await res.json();
+      for (const emp of data.employees) {
+        const label = `${emp.employee_id} - ${emp.name} (${emp.department})`;
+        activeUserEl.add(new Option(label, emp.employee_id));
+        filterEmpEl.add(new Option(label, emp.employee_id));
+      }
+      if (data.employees.length) {
+        filterEmpEl.value = data.employees[0].employee_id;
+      }
+      activeUserEl.addEventListener('change', () => {
+        filterEmpEl.value = activeUserEl.value;
+        loadAttendance();
+      });
+    }
+
+    async function loadAttendance() {
+      const params = new URLSearchParams();
+      if (filterEmpEl.value) params.set('employee_id', filterEmpEl.value);
+      if (filterMonthEl.value) params.set('month', filterMonthEl.value);
+      if (filterStatusEl.value) params.set('status', filterStatusEl.value);
+
+      const res = await fetch('/api/attendance?' + params.toString());
+      const data = await res.json();
+
+      const summaryEl = document.getElementById('summary');
+      const entries = Object.entries(data.summary || {});
+      summaryEl.innerHTML = entries.length
+        ? entries.map(([k, v]) => `<span class="pill">${escapeHtml(k)}: ${v}</span>`).join('') +
+          `<span class="pill">Total rows: ${data.rows.length}</span>`
+        : '<span class="pill">No rows</span>';
+
+      const bodyEl = document.getElementById('attendanceBody');
+      bodyEl.innerHTML = data.rows.map((r) => {
+        const day = new Date(r.attendance_date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' });
+        return `<tr>
+          <td>${escapeHtml(r.employee_id)} (${escapeHtml(r.name)})</td>
+          <td>${escapeHtml(r.attendance_date)}</td>
+          <td>${escapeHtml(day)}</td>
+          <td class="status-${escapeHtml(r.status)}">${escapeHtml(r.status)}</td>
+          <td>${escapeHtml(r.notes)}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function appendMessage(text, role, extra = {}) {
+      const div = document.createElement('div');
+      div.className = `msg ${role}` + (extra.blocked ? ' blocked' : '');
+      div.textContent = text;
+
+      if ((extra.sql_trace && extra.sql_trace.length) || (extra.policy_chunks && extra.policy_chunks.length)) {
+        const details = document.createElement('details');
+        details.className = 'trace';
+        details.innerHTML = `<summary>Debug trace (${extra.sql_trace.length} queries, ${extra.policy_chunks.length} policy chunks)</summary>` +
+          `<pre>${escapeHtml(JSON.stringify({ sql_trace: extra.sql_trace, policy_chunks: extra.policy_chunks }, null, 2))}</pre>`;
+        div.appendChild(details);
+      }
+
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div;
+    }
+
+    function usePrompt(text) {
+      chatInputEl.value = text;
+      chatInputEl.focus();
+    }
+
+    document.getElementById('chatForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const message = chatInputEl.value.trim();
+      if (!message) return;
+
+      appendMessage(message, 'user');
+      chatInputEl.value = '';
+      sendBtnEl.disabled = true;
+      const thinkingEl = appendMessage('Thinking...', 'bot');
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ employee_id: activeUserEl.value, message }),
+        });
+        const data = await res.json();
+        thinkingEl.remove();
+        if (!res.ok) {
+          appendMessage(`Error: ${data.detail || res.statusText}`, 'bot', { blocked: true });
+        } else {
+          appendMessage(data.answer, 'bot', data);
+        }
+      } catch (err) {
+        thinkingEl.remove();
+        appendMessage(`Network error: ${err.message}`, 'bot', { blocked: true });
+      } finally {
+        sendBtnEl.disabled = false;
+      }
+    });
+
+    (async () => {
+      setDefaultMonth();
+      await loadEmployees();
+      await loadAttendance();
+    })();
+  </script>
+</body>
+</html>
+
