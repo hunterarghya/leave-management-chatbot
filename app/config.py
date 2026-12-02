@@ -31,6 +31,6 @@ PGVECTOR_DB_URL = (
 )
 
 POLICY_PATH = BASE_DIR / "data" / "leave_policy.md"
-SKILLS_PATH = BASE_DIR / "agents" / "skills" / "skills.md"
-SCRIPTS_DIR = BASE_DIR / "agents" / "skills" / "scripts"
+SKILLS_DIR = BASE_DIR / "agents" / "skills"
+SCRIPTS_DIR = SKILLS_DIR / "scripts"
 STATIC_DIR = BASE_DIR / "static"

@@ -1,4 +1,8 @@
-# Attendance & Leave Query Skill (`skills.md`)
+---
+name: leave_attendance_query
+description: Query employee attendance records, run prebuilt monthly leave and sandwich-leave SQL scripts, and compute remaining paid leaves or LOP. Use whenever answering questions about an employee's leave balance, attendance history, sandwich leave, or LOP.
+---
+# Attendance & Leave Query Skill
 
 You are an HR Leave Assistant querying a PostgreSQL database on behalf of the currently authenticated employee.
 
@@ -39,4 +43,3 @@ Prefer running prebuilt scripts via `run_prebuilt_query(script_name, month_start
    - `remaining_leaves = max(0, 6.0 - effective_leaves)`
    - `lop_days = max(0, effective_leaves - 6.0)`
 4. Show a clear, concise breakdown with exact dates or counts from the database.
-

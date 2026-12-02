@@ -4,6 +4,7 @@ import re
 from datetime import date
 from langchain_core.tools import tool
 from agents.guardrails import find_other_employee_reference
+from agents.skills_loader import read_skill_instructions
 from app.config import SCRIPTS_DIR
 from app.repositories.attendance_repo import execute_readonly_query
 
@@ -33,7 +34,14 @@ def _authorize_tool_access(
 
 
 def make_tools(employee_id: str, employees: list[dict], sql_trace: list[dict]) -> list:
-    """Create authorized, read-only SQL tools scoped strictly to `employee_id`."""
+    """Create skill-loading and authorized read-only SQL tools scoped to `employee_id`."""
+
+    @tool
+    def load_skill(skill_name: str) -> str:
+        """Load the full schema, query instructions, and runbook for a listed skill."""
+        instructions = read_skill_instructions(skill_name)
+        sql_trace.append({"tool": "load_skill", "skill": skill_name})
+        return instructions
 
     @tool
     def run_prebuilt_query(script_name: str, month_start: str = "", month_end: str = "") -> str:
@@ -94,5 +102,4 @@ def make_tools(employee_id: str, employees: list[dict], sql_trace: list[dict]) -
         except Exception as exc:
             return f"Query error: {exc}"
 
-    return [run_prebuilt_query, run_sql_query]
-
+    return [load_skill, run_prebuilt_query, run_sql_query]

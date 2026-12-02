@@ -7,7 +7,7 @@
 ## What It Demonstrates
 
 1. **Policy RAG (`pgvector`)**: Embeds `data/leave_policy.md` into PostgreSQL using `pgvector` and retrieves the top-k relevant policy rules (monthly quota, sandwich leave rules, LOP calculation).
-2. **Skill-Guided LangChain Agent (LCEL)**: Loads `agents/skills/skills.md` and binds read-only SQL tools (`run_prebuilt_query`, `run_sql_query`) via `prompt | llm.bind_tools(tools)`.
+2. **Skill-Guided LangChain Agent (LCEL)**: Exposes skill metadata (`name`, `description`) from `agents/skills/skills.md` and progressively discloses the full schema/runbook via `load_skill`, alongside `run_prebuilt_query` and `run_sql_query` bound via `prompt | llm.bind_tools(tools)`.
 3. **Guardrails & Defense-in-Depth Isolation**:
    - **Topic & Privacy Guardrail** (`agents/guardrails.py`): Blocks off-topic questions and cross-employee requests.
    - **Tool-Level Authorization** (`agents/tools.py`): Authorizes the active employee before any DB call and rejects queries referencing other employees.
@@ -25,9 +25,10 @@ flowchart TD
     U["Employee Prompt + Active Employee ID"] --> G["Guardrails (agents/guardrails.py)"]
     G -- "Off-topic or mentions another employee" --> R["Polite Refusal (Blocked)"]
     G -- "Allowed" --> RAG["Policy RAG (agents/rag.py -> pgvector)"]
-    RAG -- "Top-k chunks from leave_policy.md" --> A["LCEL Agent (agents/leave_agent.py)"]
-    SK["agents/skills/skills.md"] --> A
-    A -- "Tool call" --> T["Tool Auth Gate (agents/tools.py)"]
+    RAG -- "Top-k chunks from leave_policy.md" --> A["LangChain Agent (agents/leave_agent.py)"]
+    SK["Skill Metadata (name + description)"] --> A
+    A -- "1. load_skill (progressive disclosure)" --> SK_FULL["agents/skills/skills.md"]
+    A -- "2. SQL tool call" --> T["Tool Auth Gate (agents/tools.py)"]
     T -- "Denied (other user)" --> A
     T -- "Authorized" --> DB["attendance_repo.py (psycopg SELECT-only + RLS)"]
     DB <--> PG["PostgreSQL (chatbot_reader role)"]
@@ -40,7 +41,7 @@ flowchart TD
 flowchart LR
     UI["static/index.html"] --> R["app/routers/ (HTTP)"]
     R --> S["app/services/ (Orchestration)"]
-    S --> AG["agents/ (Guardrails, RAG, Tools, LCEL Agent)"]
+    S --> AG["agents/ (Guardrails, RAG, Tools, LangChain Agent)"]
     S --> REPO["app/repositories/attendance_repo.py"]
     AG --> REPO
     REPO --> PG["PostgreSQL + pgvector"]
@@ -68,8 +69,9 @@ leave_management_agent/
 │   ├── guardrails.py                 # Cross-user check & LCEL topic classifier
 │   ├── rag.py                        # Policy chunking, embedding & pgvector lookup
 │   ├── tools.py                      # User-authorized DB tools
+│   ├── skills_loader.py              # Frontmatter parser & progressive skill loader
 │   └── skills/
-│       ├── skills.md                 # DB schema, formulas & script catalog
+│       ├── skills.md                 # Frontmatter metadata + DB schema & runbook
 │       └── scripts/                  # Prebuilt SQL queries (monthly_summary, sandwich_check)
 ├── data/
 │   └── leave_policy.md               # Sample company leave policy
